@@ -1,5 +1,15 @@
 # Deployment Guide - Personal AI Agent
 
+## Required production secrets
+
+Copy `.env.example` to `.env` and set unique values before starting either Compose stack. Generate random values rather than reusing examples:
+
+```bash
+openssl rand -hex 32   # API_AUTH_TOKEN, FLIGHT_DATA_SIGNING_KEY, GRAFANA_ADMIN_PASSWORD
+```
+
+The Compose files now fail closed if `API_AUTH_TOKEN` or `GRAFANA_ADMIN_PASSWORD` is missing; the production stack no longer falls back to the default Grafana password `admin`. Keep `.env` out of Git and use a secret manager for hosted deployments.
+
 ## Overview
 
 This guide provides comprehensive instructions for deploying the Personal AI Agent to production with advanced monitoring, alerting, and compliance features.
