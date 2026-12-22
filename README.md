@@ -1,6 +1,19 @@
-# Personal AI Agent - Production Ready with Monitoring & Compliance
+<div align="center">
 
-This project contains a production-ready personal AI agent using LangChain, featuring comprehensive monitoring, alerting, and compliance capabilities.
+# ⌘ PERSONAL AI // FLIGHT INTELLIGENCE WORKBENCH
+
+**AGENT ORCHESTRATION · LOCAL MODEL OPTIONS · TELEMETRY ANALYSIS**
+
+[![CI](https://github.com/piyyy314/personal-ai-agent/actions/workflows/blank.yml/badge.svg?branch=main)](https://github.com/piyyy314/personal-ai-agent/actions/workflows/blank.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-16a34a.svg?style=for-the-badge)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.x-3776ab.svg?style=for-the-badge&logo=python)](https://www.python.org/)
+
+*A Python workspace for conversational agent workflows, optional local/cloud model backends, and flight-data analysis.*
+
+**Deployment note:** capabilities depend on configured providers, enabled services, persistence settings, and deployment topology. Review the setup and deployment guides before treating optional monitoring or orchestration components as production-ready.
+
+</div>
+
 
 ## ✨ Features
 
