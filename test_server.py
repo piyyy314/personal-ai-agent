@@ -27,13 +27,13 @@ class ServerStreamingTests(unittest.TestCase):
 
 
     def setUp(self):
-        server._agent = None
+        server.agent = None
         server.flight_stream_manager = server.FlightStreamManager()
 
     def test_chat_uses_lazy_agent_initialization(self):
         with patch.dict(os.environ, {"HEALTH_PORT": "0"}, clear=False), patch.object(
             server, "AUTH_DISABLED", True
-        ), patch.object(server, "_agent", StubAgent()):
+        ), patch.object(server, "agent", StubAgent()):
             with TestClient(server.app) as client:
                 response = client.post("/v1/chat", json={"prompt": "hello"})
 
