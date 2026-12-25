@@ -59,28 +59,12 @@ load_dotenv()
 
 API_AUTH_TOKEN = os.getenv("API_AUTH_TOKEN")
 AUTH_DISABLED = os.getenv("AUTH_DISABLED", "").lower() in ("1", "true", "yes")
-MIN_SIGNING_KEY_LENGTH = 16
-
-
-def get_flight_data_signing_key() -> str:
-    signing_key = os.getenv("FLIGHT_DATA_SIGNING_KEY")
-    if not signing_key:
-        raise RuntimeError(
-            "FLIGHT_DATA_SIGNING_KEY must be configured; refusing to start without signed flight data integrity protection."
-        )
-    if len(signing_key) < MIN_SIGNING_KEY_LENGTH:
-        warnings.warn(
-            f"FLIGHT_DATA_SIGNING_KEY is shorter than {MIN_SIGNING_KEY_LENGTH} characters; use a longer secret for stronger integrity protection.",
 PRIORITY_ORDER = {"low": 0, "normal": 1, "high": 2, "critical": 3}
 _MIN_SIGNING_KEY_LENGTH = 16
 
 
 def _get_flight_data_signing_key() -> str:
-    """Read and validate FLIGHT_DATA_SIGNING_KEY from the environment.
-
-    Raises RuntimeError if the key is absent so the server refuses to start
-    without proper integrity protection configured.
-    """
+    """Read and validate the required flight-data integrity key."""
     signing_key = os.getenv("FLIGHT_DATA_SIGNING_KEY")
     if not signing_key:
         raise RuntimeError(
@@ -96,7 +80,6 @@ def _get_flight_data_signing_key() -> str:
     return signing_key
 
 
-flight_data_service = FlightDataService(signing_key=get_flight_data_signing_key())
 flight_data_service = FlightDataService(signing_key=_get_flight_data_signing_key())
 
 
