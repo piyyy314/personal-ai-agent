@@ -376,7 +376,7 @@ docker-compose logs -f agent
 
 - Persistent memory (Chroma/Weaviate)
 - RAG indexing personal documents
-- Gradio/Streamlit web UI with auth
+- FastAPI API endpoints for agent control and monitoring
 - Scheduler/background tasks
 - Advanced anomaly detection
 - Integration with SIEM systems
