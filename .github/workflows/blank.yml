@@ -71,7 +71,9 @@ jobs:
       - name: Validate Compose configuration
         env:
           GRAFANA_ADMIN_PASSWORD: ci-only-not-a-secret
-        run: docker compose config --quiet
+        run: |
+          touch .env
+          docker compose config --quiet
 
       - name: Build application image
         run: docker build --tag personal-ai-agent:ci .
