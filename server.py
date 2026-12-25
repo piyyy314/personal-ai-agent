@@ -600,7 +600,6 @@ async def chat(
 
     try:
         result = runtime_agent.invoke(
-        result = get_agent().invoke(
             {
                 "input": request.prompt,
                 "stealth": request.stealth,
