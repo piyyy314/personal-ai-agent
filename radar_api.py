@@ -542,7 +542,6 @@ async def serve_dashboard() -> FileResponse:
 async def get_aircraft(
     threat: Optional[str] = None,
     origin: Optional[str] = None,
-    limit: int = 200,
     limit: int = Query(default=200, ge=1, le=1000),
     _: None = Depends(_require_radar_api_key),
 ) -> JSONResponse:
@@ -551,7 +550,6 @@ async def get_aircraft(
     Query params:
     - threat  : filter by threat_label (CLEAR|MONITOR|SUSPECT|HOSTILE)
     - origin  : filter by 2-letter country code
-    - limit   : max records returned (default 200)
     - limit   : max records returned (default 200, max 1000)
     """
     results = list(_aircraft.values())
