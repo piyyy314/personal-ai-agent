@@ -624,23 +624,6 @@ class GeofenceRequest(BaseModel):
 
 
 @router.post("/geofences")
-async def create_geofence(body: GeofenceRequest) -> JSONResponse:
-    """Create a new geofence zone."""
-    gz = GeofenceZone(
-        zone_id=f"GF{random.randint(100, 999)}",
-    if _PYDANTIC_V2:
-        @field_validator("alert_level")  # type: ignore[misc]
-        @classmethod
-        def validate_alert_level(cls, v: str) -> str:
-            return _validate_alert_level_value(v)
-    else:
-        @field_validator("alert_level", pre=True, always=True)  # type: ignore[misc]
-        @classmethod
-        def validate_alert_level(cls, v: str) -> str:
-            return _validate_alert_level_value(v)
-
-
-@router.post("/geofences")
 async def create_geofence(
     body: GeofenceRequest,
     _: None = Depends(_require_radar_api_key),
@@ -668,7 +651,6 @@ async def create_geofence(
 
 
 @router.get("/events")
-async def get_events(limit: int = 50) -> JSONResponse:
 async def get_events(
     limit: int = Query(default=50, ge=1, le=500),
     _: None = Depends(_require_radar_api_key),
