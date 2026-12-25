@@ -564,7 +564,6 @@ async def get_aircraft(
 
 
 @router.get("/threats")
-async def get_threats() -> JSONResponse:
 async def get_threats(_: None = Depends(_require_radar_api_key)) -> JSONResponse:
     """Return ranked threat assessments (SUSPECT and HOSTILE contacts)."""
     aircraft_snapshot = list(_aircraft.values())
@@ -580,14 +579,12 @@ async def get_threats(_: None = Depends(_require_radar_api_key)) -> JSONResponse
 
 
 @router.get("/analytics")
-async def get_analytics() -> JSONResponse:
 async def get_analytics(_: None = Depends(_require_radar_api_key)) -> JSONResponse:
     """Return aggregated radar analytics."""
     return JSONResponse(_build_analytics())
 
 
 @router.get("/geofences")
-async def get_geofences() -> JSONResponse:
 async def get_geofences(_: None = Depends(_require_radar_api_key)) -> JSONResponse:
     return JSONResponse({
         "count": len(_geofences),
