@@ -1,6 +1,6 @@
 # Production-grade container image for the personal AI agent
 # Multi-stage build for security and minimal image size
-FROM python:3.10-slim AS builder
+FROM python:3.12-slim AS builder
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -11,10 +11,11 @@ WORKDIR /build
 
 # Install Python dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir --user -r requirements.txt
+RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel && \
+    python -m pip install --no-cache-dir --user -r requirements.txt
 
 # Production stage
-FROM python:3.10-slim
+FROM python:3.12-slim
 
 # Install runtime dependencies only
 RUN apt-get update && apt-get install -y --no-install-recommends \
