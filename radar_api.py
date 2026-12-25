@@ -614,13 +614,16 @@ class GeofenceRequest(BaseModel):
     radius_nm: float = PydanticField(default=50.0, gt=0, le=2000.0)
     alert_level: str = PydanticField(default="WARNING")
 
-    @field_validator("alert_level")
-    @classmethod
-    def validate_alert_level(cls, v: str) -> str:
-        upper = v.upper()
-        if upper not in _ALERT_LEVELS:
-            raise ValueError(f"alert_level must be one of {sorted(_ALERT_LEVELS)}")
-        return upper
+    if _PYDANTIC_V2:
+        @field_validator("alert_level")
+        @classmethod
+        def validate_alert_level(cls, v: str) -> str:
+            return _validate_alert_level_value(v)
+    else:
+        @field_validator("alert_level", pre=True, always=True)
+        @classmethod
+        def validate_alert_level(cls, v: str) -> str:
+            return _validate_alert_level_value(v)
 
 
 @router.post("/geofences")
