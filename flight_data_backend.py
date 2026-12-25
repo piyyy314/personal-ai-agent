@@ -233,42 +233,7 @@ def _serialize_point(point: Dict[str, object], stealth_mode: bool) -> Dict[str, 
 
 
 class FlightDataService:
-    def __init__(self, signing_key: Optional[str] = None):
-        self._signing_key = signing_key.encode("utf-8") if signing_key else None
-        self._store: Dict[str, Dict[str, object]] = {}
-        self._lock = Lock()
-
-    def _integrity_hash(self, payload: Dict[str, object]) -> str:
-        serialized = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(
-            "utf-8"
-        )
-        if self._signing_key:
-            return hmac.new(self._signing_key, serialized, hashlib.sha256).hexdigest()
-        return hashlib.sha256(serialized).hexdigest()
-
-    def ingest(self, payload: Dict[str, object]) -> Dict[str, object]:
-        points = list(payload["points"])
-        if not points:
-            raise ValueError("points must include at least one sample")
-
-        stealth_mode = bool(payload.get("stealth_mode", False))
-        normalized_points: List[Dict[str, object]] = []
-        previous_point: Optional[Dict[str, object]] = None
-        for point in points:
-# ---------------------------------------------------------------------------
-# Service
-# ---------------------------------------------------------------------------
-
-class FlightDataService:
-    """Thread-safe, in-memory flight data store.
-
-    Bounded by ``MAX_FLIGHTS`` total entries and ``MAX_POINTS_PER_FLIGHT``
-    telemetry points per flight.  Oldest flights are evicted when the flight
-    limit is reached (LRU-style via insertion-order dict).
-
-    Signing key is **required** – pass the value of the
-    ``FLIGHT_DATA_SIGNING_KEY`` environment variable.
-    """
+    """Thread-safe, bounded in-memory flight data store with HMAC integrity."""
 
     def __init__(self, signing_key: str) -> None:
         if not signing_key:
@@ -279,31 +244,20 @@ class FlightDataService:
         self._store: Dict[str, Dict[str, object]] = {}
         self._lock = Lock()
 
-    # ------------------------------------------------------------------
-    # Integrity
-    # ------------------------------------------------------------------
-
     def _integrity_hash(self, payload: Dict[str, object]) -> str:
-        """HMAC-SHA256 of the *serialised* payload using the configured signing key."""
-        serialized = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(
-            "utf-8"
-        )
+        """Return an HMAC-SHA256 digest for the public snapshot."""
+        serialized = json.dumps(
+            payload, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
         return hmac.new(self._signing_key, serialized, hashlib.sha256).hexdigest()
 
-    # ------------------------------------------------------------------
-    # Ingest
-    # ------------------------------------------------------------------
-
     def ingest(self, payload: Dict[str, object]) -> Dict[str, object]:
-        """Normalise and store a batch of telemetry points, returning the snapshot."""
-        raw_points = list(payload["points"])
+        """Normalize and store telemetry, returning a privacy-safe snapshot."""
+        raw_points = list(payload.get("points") or [])
         if not raw_points:
             raise ValueError("points must include at least one sample")
 
-        # Sort incoming points by timestamp so rates and latest_state are correct
-        # even when a batch arrives out of order.
-        raw_points.sort(key=lambda p: _parse_timestamp(str(p["timestamp"])))
-
+        raw_points.sort(key=lambda point: _parse_timestamp(str(point["timestamp"])))
         stealth_mode = bool(payload.get("stealth_mode", False))
         normalized_points: List[Dict[str, object]] = []
         previous_point: Optional[Dict[str, object]] = None
@@ -312,117 +266,83 @@ class FlightDataService:
             normalized_points.append(normalized)
             previous_point = normalized
 
-        analytics = _build_analytics(normalized_points, stealth_mode)
-        latest_state = _serialize_point(normalized_points[-1], stealth_mode)
         flight_id = str(payload["flight_id"])
-        snapshot = {
-
-        # latest_state is derived from the point with the highest timestamp
-        # (already guaranteed by the sort above – last element is newest).
-        latest_state = _serialize_point(normalized_points[-1], stealth_mode)
-
-        flight_id = str(payload["flight_id"])
-
-        # Stealth: exclude metadata to prevent identifier leakage through
-        # arbitrary client-supplied fields.
-        if stealth_mode:
-            metadata: Dict[str, object] = {}
-        else:
-            metadata = dict(payload.get("metadata", {}))
-
-        snapshot: Dict[str, object] = {
-            "flight_id": flight_id,
-            "callsign": str(payload["callsign"]) if payload.get("callsign") else None,
-            "tail_number": str(payload["tail_number"])
-            if payload.get("tail_number")
-            else None,
-            "aircraft_type": str(payload["aircraft_type"])
-            if payload.get("aircraft_type")
-            else None,
-            "operator": str(payload["operator"]) if payload.get("operator") else None,
-            "stealth_mode": stealth_mode,
-            "records_ingested": len(normalized_points),
-            "latest_state": latest_state,
-            "recent_track": [
-                _serialize_point(point, stealth_mode) for point in normalized_points[-10:]
-            ],
-            "analytics": analytics,
-            "metadata": dict(payload.get("metadata", {})),
-        }
-            "metadata": metadata,
-        }
-
-        # Apply identifier masking before computing the integrity hash so that
-        # the hash corresponds to the exact payload that will be returned.
-        if stealth_mode:
-            snapshot["callsign"] = _mask_identifier(snapshot["callsign"])  # type: ignore[arg-type]
-            snapshot["tail_number"] = _mask_identifier(snapshot["tail_number"])  # type: ignore[arg-type]
-
-        snapshot["security"] = {
-            "data_classification": "restricted" if stealth_mode else "internal",
-            "integrity_hash": self._integrity_hash(snapshot),
-            "identifier_redacted": stealth_mode,
-        }
-
         with self._lock:
-            stored_snapshot = dict(snapshot)
-            stored_snapshot["normalized_points"] = normalized_points
-            self._store[flight_id] = stored_snapshot
-
-        return self.get_flight(flight_id)
             existing = self._store.get(flight_id)
+            prior_points = (
+                list(existing.get("normalized_points", [])) if existing else []
+            )
+            combined_points = (prior_points + normalized_points)[
+                -MAX_POINTS_PER_FLIGHT:
+            ]
+
+            def value_or_existing(key: str) -> Optional[str]:
+                value = payload.get(key)
+                if value is None and existing is not None:
+                    value = existing.get(key)
+                return str(value) if value else None
+
+            metadata_source = payload.get(
+                "metadata", existing.get("metadata", {}) if existing else {}
+            )
+            metadata = {} if stealth_mode else dict(metadata_source or {})
+            analytics = _build_analytics(combined_points, stealth_mode)
+            latest_state = _serialize_point(combined_points[-1], stealth_mode)
+
+            snapshot: Dict[str, object] = {
+                "flight_id": flight_id,
+                "callsign": value_or_existing("callsign"),
+                "tail_number": value_or_existing("tail_number"),
+                "aircraft_type": value_or_existing("aircraft_type"),
+                "operator": value_or_existing("operator"),
+                "stealth_mode": stealth_mode,
+                "records_ingested": len(normalized_points),
+                "latest_state": latest_state,
+                "recent_track": [
+                    _serialize_point(point, stealth_mode)
+                    for point in combined_points[-10:]
+                ],
+                "analytics": analytics,
+                "metadata": metadata,
+            }
+
+            # Redact identifiers before computing the integrity digest.
+            if stealth_mode:
+                snapshot["callsign"] = _mask_identifier(snapshot["callsign"])
+                snapshot["tail_number"] = _mask_identifier(snapshot["tail_number"])
+
+            snapshot["security"] = {
+                "data_classification": "restricted" if stealth_mode else "internal",
+                "integrity_hash": self._integrity_hash(snapshot),
+                "identifier_redacted": stealth_mode,
+            }
+
+            if existing is None and len(self._store) >= MAX_FLIGHTS:
+                oldest_key = next(iter(self._store))
+                del self._store[oldest_key]
+
             stored_snapshot = dict(snapshot)
-
-            if existing:
-                # Merge with existing point history, cap at MAX_POINTS_PER_FLIGHT
-                prior_points: List[Dict[str, object]] = existing.get("normalized_points", [])  # type: ignore[assignment]
-                merged = prior_points + normalized_points
-                stored_snapshot["normalized_points"] = merged[-MAX_POINTS_PER_FLIGHT:]
-            else:
-                stored_snapshot["normalized_points"] = normalized_points[-MAX_POINTS_PER_FLIGHT:]
-                # Evict oldest entry if the flight limit is reached
-                if len(self._store) >= MAX_FLIGHTS:
-                    oldest_key = next(iter(self._store))
-                    del self._store[oldest_key]
-
+            stored_snapshot["normalized_points"] = combined_points
             self._store[flight_id] = stored_snapshot
-
-        return self._build_public_view(flight_id)
-
-    # ------------------------------------------------------------------
-    # Read
-    # ------------------------------------------------------------------
+            public_snapshot = dict(stored_snapshot)
+            public_snapshot.pop("normalized_points", None)
+            return public_snapshot
 
     def get_flight(self, flight_id: str) -> Dict[str, object]:
+        """Return a public snapshot without internal normalized point history."""
         with self._lock:
             if flight_id not in self._store:
                 raise KeyError(flight_id)
-            stored = dict(self._store[flight_id])
-
-        if stored["stealth_mode"]:
-            stored["callsign"] = _mask_identifier(stored["callsign"])
-            stored["tail_number"] = _mask_identifier(stored["tail_number"])
-
-        stored.pop("normalized_points", None)
-        return stored
+            snapshot = dict(self._store[flight_id])
+        snapshot.pop("normalized_points", None)
+        return snapshot
 
     def list_flights(self) -> List[Dict[str, object]]:
+        """Return all stored flights in stable flight-ID order."""
         with self._lock:
             flight_ids = sorted(self._store)
         return [self.get_flight(flight_id) for flight_id in flight_ids]
-        result = []
-        for fid in flight_ids:
-            try:
-                result.append(self._build_public_view(fid))
-            except KeyError:
-                # Flight was evicted between the snapshot and the view build.
-                pass
-        return result
 
     def _build_public_view(self, flight_id: str) -> Dict[str, object]:
-        with self._lock:
-            if flight_id not in self._store:
-                raise KeyError(flight_id)
-            stored = dict(self._store[flight_id])
-        stored.pop("normalized_points", None)
-        return stored
+        """Backward-compatible alias for the public flight view."""
+        return self.get_flight(flight_id)

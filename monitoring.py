@@ -6,7 +6,7 @@ security/anomaly tracking for the personal AI agent.
 import json
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any
 import json
 
@@ -37,7 +37,7 @@ class StructuredLogger:
     def log_event(self, event_type: str, message: str, level: str = "info", **kwargs):
         """Log structured event with metadata"""
         log_data = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "event_type": event_type,
             "message": message,
             "user_id": kwargs.get("user_id", "system"),

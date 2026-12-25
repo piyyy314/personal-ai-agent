@@ -4,6 +4,13 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+# Public, test-only key required for importing the fail-closed flight-data service.
+# This value must never be used by a deployed environment.
+os.environ.setdefault(
+    "FLIGHT_DATA_SIGNING_KEY",
+    "test-only-signing-key-never-use-in-production-2026",
+)
+
 import server
 
 
@@ -13,14 +20,20 @@ class StubAgent:
 
 
 class ServerStreamingTests(unittest.TestCase):
+    def test_flight_data_signing_key_fails_closed_when_missing(self):
+        with patch.dict(os.environ, {"FLIGHT_DATA_SIGNING_KEY": ""}, clear=False):
+            with self.assertRaises(RuntimeError):
+                server._get_flight_data_signing_key()
+
+
     def setUp(self):
-        server._agent = None
+        server.agent = None
         server.flight_stream_manager = server.FlightStreamManager()
 
     def test_chat_uses_lazy_agent_initialization(self):
         with patch.dict(os.environ, {"HEALTH_PORT": "0"}, clear=False), patch.object(
             server, "AUTH_DISABLED", True
-        ), patch.object(server, "_agent", StubAgent()):
+        ), patch.object(server, "agent", StubAgent()):
             with TestClient(server.app) as client:
                 response = client.post("/v1/chat", json={"prompt": "hello"})
 
