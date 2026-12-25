@@ -95,7 +95,8 @@ async def lifespan(app: FastAPI):
     set_session_status(False)
     audit_event("shutdown", {"mode": "api"})
     await radar_shutdown()
-    health_server.shutdown()
+    if health_server is not None:
+        health_server.shutdown()
 
 
 app = FastAPI(title="Personal AI Agent", version="1.0.0", lifespan=lifespan)
@@ -121,8 +122,6 @@ async def dashboard_redirect() -> RedirectResponse:
 
 
 app = FastAPI(title="Personal AI Agent", version="1.0.0", lifespan=lifespan)
-_agent = None
-
 _DASHBOARD_HTML_PATH = Path(__file__).with_name("dashboard.html")
 _AIRCRAFT_LOCK = threading.Lock()
 _AIRCRAFT_STATE: list["AircraftStatePayload"] = []
@@ -341,13 +340,6 @@ class FlightStreamManager:
 flight_stream_manager = FlightStreamManager()
 
 
-def get_agent():
-    global _agent
-    if _agent is None:
-        from agent import create_agent
-
-        _agent = create_agent()
-    return _agent
 
 
 def _parse_csv_values(raw_value: Optional[str]) -> List[str]:
